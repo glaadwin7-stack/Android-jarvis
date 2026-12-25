@@ -16,6 +16,8 @@
       display: flex;
       align-items: center;
       justify-content: center;
+      font-family: system-ui, -apple-system, sans-serif;
+      color: #e6f1ff;
     }
     model-viewer {
       width: 100%;
@@ -53,12 +55,71 @@
       0%, 100% { transform: translateY(0px) scale(1); }
       50% { transform: translateY(-6px) scale(1.03); }
     }
+    body.reduced-motion model-viewer {
+      animation: none !important;
+      transition: none !important;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      model-viewer {
+        animation: none !important;
+        transition: none !important;
+      }
+    }
+    .status-overlay {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      pointer-events: none;
+    }
+    .status-card {
+      max-width: 320px;
+      background: rgba(8, 16, 28, 0.92);
+      border: 1px solid rgba(34, 211, 238, 0.4);
+      border-radius: 16px;
+      padding: 18px 20px;
+      text-align: center;
+      pointer-events: auto;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+    }
+    .status-card.error {
+      border-color: rgba(248, 113, 113, 0.65);
+    }
+    .status-card h2 {
+      margin: 0 0 6px;
+      font-size: 16px;
+      color: #6fd3ff;
+    }
+    .status-card.error h2 {
+      color: #f87171;
+    }
+    .status-card p {
+      margin: 0 0 12px;
+      font-size: 13px;
+      color: #9cb0c9;
+      line-height: 1.45;
+    }
+    .status-card button {
+      background: #19b5fe;
+      color: #041018;
+      border: none;
+      border-radius: 10px;
+      padding: 8px 16px;
+      font-weight: 600;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    .hidden {
+      display: none !important;
+    }
   </style>
 </head>
 <body class="idle">
   <model-viewer
     id="mascot"
-    src="https://cdn.jsdelivr.net/gh/glaadwin7-stack/glaadwin-assets@main/glaadwin_ai_mascot.glb"
+    src="./glaadwin_ai_mascot.glb"
     alt="Glaadwin AI 3D Mascot"
     camera-controls
     disable-zoom
@@ -70,17 +131,101 @@
     exposure="1.15">
   </model-viewer>
 
+  <div id="status-overlay" class="status-overlay">
+    <div id="status-card" class="status-card">
+      <h2 id="status-title">Loading 3D Mascot…</h2>
+      <p id="status-msg">Initializing WebGL and loading ./glaadwin_ai_mascot.glb</p>
+      <button id="retry-btn" class="hidden" type="button">Retry</button>
+    </div>
+  </div>
+
   <script>
     const params = new URLSearchParams(window.location.search);
     const state = (params.get("state") || "idle").toLowerCase();
-    document.body.className = state;
     const viewer = document.getElementById("mascot");
-    if (state === "thinking") {
-      viewer.setAttribute("rotation-per-second", "45deg");
-    } else if (state === "listening" || state === "speaking") {
-      viewer.setAttribute("rotation-per-second", "24deg");
+    const overlay = document.getElementById("status-overlay");
+    const card = document.getElementById("status-card");
+    const titleEl = document.getElementById("status-title");
+    const msgEl = document.getElementById("status-msg");
+    const retryBtn = document.getElementById("retry-btn");
+    const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+    document.body.classList.add(state);
+
+    function showError(title, message, allowRetry) {
+      card.classList.add("error");
+      titleEl.textContent = title;
+      msgEl.textContent = message;
+      retryBtn.classList.toggle("hidden", !allowRetry);
+      overlay.classList.remove("hidden");
+      viewer.classList.add("hidden");
+    }
+
+    function applyMotionPreference() {
+      const reduced = motionQuery.matches || params.get("reducedMotion") === "1";
+      document.body.classList.toggle("reduced-motion", reduced);
+      if (reduced) {
+        viewer.removeAttribute("auto-rotate");
+        viewer.setAttribute("rotation-per-second", "0deg");
+      } else {
+        viewer.setAttribute("auto-rotate", "");
+        if (state === "thinking") {
+          viewer.setAttribute("rotation-per-second", "45deg");
+        } else if (state === "listening" || state === "speaking") {
+          viewer.setAttribute("rotation-per-second", "24deg");
+        } else {
+          viewer.setAttribute("rotation-per-second", "12deg");
+        }
+      }
+    }
+
+    function hasWebGL() {
+      try {
+        const c = document.createElement("canvas");
+        return Boolean(c.getContext("webgl2") || c.getContext("webgl") || c.getContext("experimental-webgl"));
+      } catch (_) {
+        return false;
+      }
+    }
+
+    applyMotionPreference();
+    if (typeof motionQuery.addEventListener === "function") {
+      motionQuery.addEventListener("change", applyMotionPreference);
+    }
+
+    if (!hasWebGL()) {
+      showError(
+        "WebGL Unavailable",
+        "Your browser or device does not support WebGL, so the 3D mascot cannot be rendered.",
+        false
+      );
     } else {
-      viewer.setAttribute("rotation-per-second", "12deg");
+      viewer.addEventListener("load", () => {
+        overlay.classList.add("hidden");
+        viewer.classList.remove("hidden");
+      });
+
+      viewer.addEventListener("error", (ev) => {
+        const detail = (ev && ev.detail && ev.detail.type) ? ` (${ev.detail.type})` : "";
+        showError(
+          "Mascot Failed to Load",
+          `Could not load ./glaadwin_ai_mascot.glb${detail}. Make sure the file exists next to mascot.html and serve over HTTP(S).`,
+          true
+        );
+      });
+
+      viewer.addEventListener("webglcontextlost", (ev) => {
+        ev.preventDefault();
+        showError(
+          "WebGL Context Lost",
+          "Graphics rendering was interrupted. Tap Retry to reload the 3D mascot.",
+          true
+        );
+      });
+
+      retryBtn.addEventListener("click", () => {
+        window.location.reload();
+      });
     }
   </script>
 </body>
