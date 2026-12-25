@@ -140,8 +140,10 @@
   </div>
 
   <script>
+    const VALID_STATES = new Set(["idle", "listening", "thinking", "speaking", "success", "error"]);
     const params = new URLSearchParams(window.location.search);
-    const state = (params.get("state") || "idle").toLowerCase();
+    const rawState = (params.get("state") || "idle").trim().toLowerCase();
+    const state = VALID_STATES.has(rawState) ? rawState : "idle";
     const viewer = document.getElementById("mascot");
     const overlay = document.getElementById("status-overlay");
     const card = document.getElementById("status-card");
@@ -150,7 +152,7 @@
     const retryBtn = document.getElementById("retry-btn");
     const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
 
-    document.body.classList.add(state);
+    document.body.className = state;
 
     function showError(title, message, allowRetry) {
       card.classList.add("error");
